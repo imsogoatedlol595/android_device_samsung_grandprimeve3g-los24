@@ -1,0 +1,452 @@
+diff --git a/arch/arm/boot/dts/unisoc/Makefile b/arch/arm/boot/dts/unisoc/Makefile
+index 2d8796d3d..ddeefe7a9 100644
+--- a/arch/arm/boot/dts/unisoc/Makefile
++++ b/arch/arm/boot/dts/unisoc/Makefile
+@@ -5,4 +5,5 @@ dtb-$(CONFIG_ARCH_RDA) += \
+ dtb-$(CONFIG_ARCH_SPRD) += \
+ 	sc7730-samsung-gtelwifi.dtb \
+ 	sc7730-samsung-gtelwifi-modem.dtb \
+-	sc7730-samsung-gtel3g.dtb
++	sc7730-samsung-gtel3g.dtb \
++	sc7730-samsung-grandprimeve3g.dtb
+diff --git a/arch/arm/boot/dts/unisoc/sc7730-samsung-grandprimeve3g.dts b/arch/arm/boot/dts/unisoc/sc7730-samsung-grandprimeve3g.dts
+new file mode 100644
+index 000000000..38598db34
+--- /dev/null
++++ b/arch/arm/boot/dts/unisoc/sc7730-samsung-grandprimeve3g.dts
+@@ -0,0 +1,435 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Samsung Galaxy Grand Prime VE 3G (SM-G531H, "grandprimeve3g")
++ *
++ * Ported from sc7730-samsung-gtelwifi.dts using values extracted directly
++ * from the stock G531HXXS0AQF1 hw_revision=3 device tree.
++ *
++ * Panel: Himax HX8389C (ID 0x534490), 540x960 MIPI DSI video mode, portrait.
++ * Backlight: Kinetic KTD3102 (left at bootloader level for initial bring-up).
++ * Touch: Zinitix BT541 on I2C1 (0x20), IRQ GPIO 153, LDO_EN GPIO 152.
++ * Charger: Silicon Mitus SM5701 (not supported yet; SMB358 intentionally omitted).
++ * MUIC: Silicon Mitus SM5504 on i2c-gpio (150/151) @ 0x14, IRQ GPIO 149.
++ * Wireless: Broadcom BCM43430A1 on SDIO1 (20400000.mmc) + UART0.
++ */
++
++/dts-v1/;
++
++#include "sc7730.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++
++/ {
++	model = "Samsung Galaxy Grand Prime VE 3G (SM-G531H)";
++	/* Keep samsung,gtelwifi fallback for compatibility with gtelwifi userspace */
++	compatible = "samsung,grandprimeve3g", "samsung,gtelwifi", "sprd,sc7730";
++
++	/* Spreadtrum bootloader matches dt.img entries against sprd,sc-id (revs 0-5). */
++	sprd,sc-id = <8830 0 0x20000>, <8830 1 0x20000>, <8830 2 0x20000>,
++		     <8830 3 0x20000>, <8830 4 0x20000>, <8830 5 0x20000>;
++
++	aliases {
++		mmc0 = &emmc;
++		mmc1 = &sdio1;
++		mmc2 = &sdio0;
++		serial0 = &uart0;
++		serial1 = &uart1;
++		serial3 = &uart3;
++	};
++
++	chosen {
++		/* sboot rewrites this; CONFIG_CMDLINE_EXTEND supplies Android params */
++		bootargs = "";
++	};
++
++	/* 1024 MiB RAM (two 512 MiB CS banks) */
++	memory@80000000 {
++		device_type = "memory";
++		reg = <0x80000000 0x40000000>;
++	};
++
++	reserved-memory {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		smem@87800000 {
++			reg = <0x87800000 0x240000>;
++			no-map;
++		};
++
++		/* 32 MiB CP modem carve-out from stock G531H rev3 DTB */
++		cp-modem@88000000 {
++			reg = <0x88000000 0x2000000>;
++			no-map;
++		};
++
++		/* Bootloader framebuffer (lcd_base=9f00d000, size=0x5ef000) */
++		framebuffer@9f00d000 {
++			reg = <0x9f00d000 0x5ef000>;
++			no-map;
++		};
++
++		/*
++		 * Inside stock ion_heap_carveout_overlay (0x9f600000, 4 MiB),
++		 * untouched by sboot and TWRP across warm reboots.
++		 */
++		ramoops@9f600000 {
++			compatible = "ramoops";
++			reg = <0x9f600000 0x100000>;
++			record-size = <0x20000>;
++			console-size = <0x40000>;
++			pmsg-size = <0x20000>;
++		};
++
++		/*
++		 * Default CMA pool for sprd-dispc scanout/GPU dumb buffers.
++		 * Cmdline cma= overrides this at boot.
++		 */
++		linux,cma {
++			compatible = "shared-dma-pool";
++			reusable;
++			size = <0x8000000>;
++			alloc-ranges = <0x8a000000 0x14800000>;
++			linux,cma-default;
++		};
++	};
++
++	/* Fallback scan-out buffer left running by sboot (540x960x32) */
++	framebuffer@9f00d000 {
++		compatible = "simple-framebuffer";
++		reg = <0x9f00d000 (540 * 960 * 4)>;
++		width = <540>;
++		height = <960>;
++		stride = <(540 * 4)>;
++		format = "a8r8g8b8";
++	};
++
++	/* Touch supply: GPIO 152 (gpio_ldo_en in stock G531H rev3 DTB) */
++	tsp_ldo: regulator-tsp {
++		compatible = "regulator-fixed";
++		regulator-name = "tsp_ldo";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&gpio 152 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		startup-delay-us = <200000>;
++	};
++
++	/*
++	 * Bit-banged I2C bus to SM5504 MUIC (SDA=150, SCL=151, IRQ=149).
++	 */
++	i2c-muic {
++		compatible = "i2c-gpio";
++		sda-gpios = <&gpio 150 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&gpio 151 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <10>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		muic: extcon@14 {
++			compatible = "siliconmitus,sm5504-muic";
++			reg = <0x14>;
++			interrupt-parent = <&gpio>;
++			interrupts = <149 IRQ_TYPE_EDGE_FALLING>;
++		};
++	};
++
++	/*
++	 * Power (PMIC EIC 2) and Volume Down (PMIC EIC 10) plus GPIO Home key
++	 * (GPIO 113, active low, wakeup-source from stock rev3 DTB).
++	 */
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		key-power {
++			label = "Power";
++			gpios = <&pmic_eic 2 GPIO_ACTIVE_HIGH>;
++			linux,code = <KEY_POWER>;
++			debounce-interval = <50>;
++			wakeup-source;
++		};
++
++		key-volume-down {
++			label = "Volume Down";
++			gpios = <&pmic_eic 10 GPIO_ACTIVE_HIGH>;
++			linux,code = <KEY_VOLUMEDOWN>;
++			debounce-interval = <50>;
++		};
++
++		key-home {
++			label = "Home";
++			gpios = <&gpio 113 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_HOMEPAGE>;
++			debounce-interval = <50>;
++			wakeup-source;
++		};
++	};
++
++	sound {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "gtelwifi";
++		simple-audio-card,widgets = "Speaker", "Speaker",
++					    "Headphone", "Headphones",
++					    "Microphone", "Internal Mic";
++		simple-audio-card,routing = "Speaker", "SPK",
++					    "Headphones", "HPOL",
++					    "Headphones", "HPOR",
++					    "MIC", "Internal Mic";
++		simple-audio-card,pin-switches = "Speaker", "Headphones";
++		simple-audio-card,hp-det-gpios = <&gpio 237 GPIO_ACTIVE_LOW>;
++
++		simple-audio-card,cpu {
++			sound-dai = <&vbc>;
++		};
++
++		simple-audio-card,plat {
++			sound-dai = <&audio_pcm>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&sc2723_codec>;
++		};
++	};
++
++	/*
++	 * BCM43430A1 Wi-Fi power sequence.
++	 * Note: WL_REG_ON GPIO 230 matches gtelwifi/goyavewifi; verify if Wi-Fi
++	 * fails to enumerate on SDIO1.
++	 */
++	wifi_pwrseq: wifi-pwrseq {
++		compatible = "mmc-pwrseq-simple";
++		reset-gpios = <&gpio 230 GPIO_ACTIVE_LOW>;
++		clocks = <&clk_aux0>;
++		clock-names = "ext_clock";
++		post-power-on-delay-ms = <200>;
++	};
++
++	/*
++	 * SC2723 fuel gauge (stock rsense_real = 203 -> 20300 uOhm, no SMB358).
++	 */
++	fuel-gauge {
++		compatible = "sprd,sc2723-fgu-polled";
++		monitored-battery = <&battery>;
++		sprd,calib-resistance-micro-ohms = <20300>;
++		io-channels = <&pmic_adc 1>;
++		io-channel-names = "bat-temp";
++		sprd,bat-temp-table = <524 800>, <655 700>, <758 620>,
++			<815 580>, <984 500>, <1068 460>, <1103 450>,
++			<1241 400>, <1526 300>, <1769 200>, <1915 150>,
++			<2003 100>, <2112 50>, <2210 0>, <2314 (-50)>,
++			<2440 (-100)>, <2520 (-200)>;
++		sprd,charge-stop-celsius = <(-5) 58>;
++		sprd,charge-resume-celsius = <0 53>;
++	};
++
++	/* 2600 mAh battery data from stock G531H rev3 DTB */
++	battery: battery {
++		compatible = "simple-battery";
++		device-chemistry = "lithium-ion";
++		charge-full-design-microamp-hours = <2600000>;
++		constant-charge-voltage-max-microvolt = <4350000>;
++		constant-charge-current-max-microamp = <1500000>;
++		precharge-current-microamp = <300000>;
++		charge-term-current-microamp = <150000>;
++		factory-internal-resistance-micro-ohms = <200000>;
++		voltage-min-design-microvolt = <3400000>;
++		ocv-capacity-celsius = <20>;
++		ocv-capacity-table-0 = <4320000 100>, <4248000 95>, <4191000 90>,
++			<4138000 85>, <4086000 80>, <4042000 75>, <3987000 70>,
++			<3956000 65>, <3917000 60>, <3866000 55>, <3832000 50>,
++			<3810000 45>, <3794000 40>, <3781000 35>, <3775000 30>,
++			<3767000 25>, <3743000 20>, <3699000 15>, <3688000 10>,
++			<3590000 5>, <3400000 0>;
++	};
++
++	vddsdcore: regulator-vddsdcore {
++		compatible = "sprd,sc2723-ldo";
++		regulator-name = "vddsdcore";
++		sprd,pd-reg = <0x814 10>;
++		sprd,vsel-reg = <0x830 0xff00>;
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3000000>;
++	};
++
++	/*
++	 * Kinetic KTD3102 backlight: stock DTB wires bl-ctrl = GPIO 214 and
++	 * bl-pwm = GPIO 234. Hardware-verified on SM-G531H: both must be HIGH
++	 * for backlight ON; pulling either LOW turns it completely OFF.
++	 * Keep bl-ctrl (214) left HIGH by bootloader and toggle bl-pwm (234)
++	 * via gpio-backlight so sleep/wake cleanly powers the backlight off/on.
++	 */
++	backlight: backlight {
++		compatible = "gpio-backlight";
++		gpios = <&gpio 234 GPIO_ACTIVE_HIGH>;
++		default-on;
++	};
++
++	vddsdio: regulator-vddsdio {
++		compatible = "sprd,sc2723-ldo";
++		regulator-name = "vddsdio";
++		sprd,pd-reg = <0x814 0>;
++		sprd,vsel-reg = <0x828 0xff>;
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++/*
++ * Zinitix BT541 touchscreen (stock "Zinitix,bt541_ts" on i2c1 @ 0x20).
++ * IRQ GPIO 153 (0x99), LDO_EN GPIO 152 (0x98), 540x960.
++ */
++&i2c1 {
++	status = "okay";
++
++	touchscreen@20 {
++		compatible = "zinitix,bt541";
++		reg = <0x20>;
++		interrupt-parent = <&gpio>;
++		interrupts = <153 IRQ_TYPE_EDGE_FALLING>;
++		vcca-supply = <&tsp_ldo>;
++		touchscreen-size-x = <540>;
++		touchscreen-size-y = <960>;
++		linux,keycodes = <KEY_APPSELECT KEY_BACK>;
++	};
++};
++
++/*
++ * Accelerometer ST LIS2HH12 (K2HH) on i2c2 @ 0x1d.
++ * Stock axis_map=(1,0,2), negate=(0,1,1).
++ */
++&i2c2 {
++	status = "okay";
++
++	accelerometer@1d {
++		compatible = "st,lis2hh12";
++		reg = <0x1d>;
++		mount-matrix = "0", "1", "0",
++			       "-1", "0", "0",
++			       "0", "0", "-1";
++	};
++};
++
++&sdio0 {
++	bus-width = <4>;
++	cd-gpios = <&gpio 71 GPIO_ACTIVE_LOW>;
++	cd-debounce-delay-ms = <200>;
++	disable-wp;
++	cap-sd-highspeed;
++	max-frequency = <50000000>;
++	no-1-8-v;
++	sdhci-caps-mask = <0x0 0x05000000>;
++	vmmc-supply = <&vddsdcore>;
++	status = "okay";
++};
++
++/* BCM43430A1 Bluetooth on UART0 (stock bcm4343 gpios: 47, 45, 46) */
++&uart0 {
++	status = "okay";
++
++	bluetooth {
++		compatible = "brcm,bcm43430a1-bt";
++		shutdown-gpios = <&gpio 47 GPIO_ACTIVE_HIGH>;
++		device-wakeup-gpios = <&gpio 45 GPIO_ACTIVE_HIGH>;
++		interrupts-extended = <&gpio 46 IRQ_TYPE_EDGE_FALLING>;
++		interrupt-names = "host-wakeup";
++		clocks = <&clk_aux0>;
++		clock-names = "lpo";
++		max-speed = <2000000>;
++	};
++};
++
++&uart3 {
++	status = "okay";
++};
++
++&gpu {
++	status = "okay";
++};
++
++&ap_dma {
++	status = "okay";
++};
++
++&vbc {
++	status = "okay";
++};
++
++&audio_pcm {
++	status = "okay";
++};
++
++&sc2723_codec {
++	status = "okay";
++};
++
++/*
++ * Wire backlight to gpio-backlight (GPIO 234) so CRTC disable/enable turns
++ * the KTD3102 backlight completely off on sleep and back on on wake.
++ * Leave panel-power-gpios unset until HX8389C DSI sleep/wake is verified.
++ */
++&dispc {
++	backlight = <&backlight>;
++	width-mm = <64>;
++	height-mm = <110>;
++	status = "okay";
++};
++
++&keypad {
++	keypad,num-rows = <1>;
++	keypad,num-columns = <3>;
++	linux,keymap = <MATRIX_KEY(0, 0, KEY_VOLUMEUP)
++			MATRIX_KEY(0, 1, KEY_HOMEPAGE)
++			MATRIX_KEY(0, 2, KEY_VOLUMEUP)>;
++	wakeup-source;
++	status = "okay";
++};
++
++&usb {
++	status = "okay";
++};
++
++&sdio1 {
++	#address-cells = <1>;
++	#size-cells = <0>;
++	bus-width = <4>;
++	max-frequency = <50000000>;
++	cap-sd-highspeed;
++	no-1-8-v;
++	no-sd;
++	no-mmc;
++	non-removable;
++	keep-power-in-suspend;
++	mmc-pwrseq = <&wifi_pwrseq>;
++	status = "okay";
++
++	wifi@1 {
++		compatible = "brcm,bcm43430a1-fmac", "brcm,bcm4329-fmac";
++		reg = <1>;
++		brcm,board-type = "samsung,grandprimeve3g";
++		interrupts-extended = <&gpio 148 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "host-wake";
++	};
++};
++
++&emmc {
++	bus-width = <8>;
++	non-removable;
++	no-sd;
++	no-sdio;
++	no-1-8-v;
++	cap-mmc-highspeed;
++	mmc-ddr-3_3v;
++	max-frequency = <52000000>;
++	sprd,write-delay = <0x08>;
++	sprd,read-pos-delay = <0x04>;
++	sprd,read-neg-delay = <0x04>;
++	status = "okay";
++};
++
++&vsp {
++	status = "okay";
++};

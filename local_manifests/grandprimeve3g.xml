@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Samsung Galaxy Grand Prime VE 3G (SM-G531H, grandprimeve3g) on LineageOS 24.0
+  with mainline Linux 7.3.1. Place in .repo/local_manifests/grandprimeve3g.xml.
+
+  Point the "gtelwifi" remote at the directory holding:
+    - android_device_samsung_grandprimeve3g-los24 (this device tree)
+    - android_device_samsung_gtelwifi             (base tree from denizkoekden/gtelwifi-lineageos)
+    - android_kernel_samsung_gtelwifi             (Linux 7.3.1 + gtelwifi-mainline 0001-0127
+                                                   + kernel-patches/grandprimeve3g.patch)
+-->
+<manifest>
+  <remote name="gtelwifi" fetch="file:///path/to/g531h-los24-src" />
+
+  <project path="device/samsung/grandprimeve3g" name="android_device_samsung_grandprimeve3g-los24" remote="gtelwifi" revision="lineage-24.0" />
+  <project path="device/samsung/gtelwifi" name="android_device_samsung_gtelwifi" remote="gtelwifi" revision="lineage-24.0" />
+  <project path="kernel/samsung/gtelwifi" name="android_kernel_samsung_gtelwifi" remote="gtelwifi" revision="lineage-24.0" clone-depth="1" />
+
+  <project path="device/mainline/common" name="LineageOS/android_device_mainline_common" />
+  <project path="kernel/mainline/configs" name="LineageOS/android_kernel_mainline_configs" />
+
+  <!-- device/mainline/common lineage.dependencies -->
+  <project path="external/drm_hwcomposer-upstream" name="LineageOS/android_external_drm_hwcomposer-upstream" />
+  <project path="external/minigbm-upstream" name="LineageOS/android_external_minigbm-upstream" />
+  <project path="external/linux-firmware-mainline" name="LineageOS/android_external_linux-firmware-mainline" />
+  <project path="external/mesa" name="LineageOS/android_external_mesa" />
+  <project path="hardware/mainline/common" name="LineageOS/android_hardware_mainline_common" />
+  <project path="vendor/mainline" name="LineageOS/android_vendor_mainline" />
+
+  <!-- transitive dependencies -->
+  <project path="external/libdisplay-info-upstream" name="LineageOS/android_external_libdisplay-info-upstream" />
+  <project path="prebuilts/mesa-build-dep" name="LineageOS/android_prebuilts_mesa-build-dep" />
+  <project path="external/alsa-lib" name="LineageOS/android_external_alsa-lib" />
+  <project path="external/alsa-ucm-conf" name="LineageOS/android_external_alsa-ucm-conf" />
+</manifest>

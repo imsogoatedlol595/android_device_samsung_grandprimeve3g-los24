@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Samsung Galaxy Grand Prime VE 3G (SM-G531H, grandprimeve3g)
+     Static framework-res overlay (not turned into an RRO).
+-->
+<resources>
+    <!-- KTD3102 is wired as binary gpio-backlight (0 = OFF, 1 = ON).
+         Values below 0.5 round to 0 and turn the display backlight completely off,
+         so clamp the slider floor safely above 0.5 and default to full ON. -->
+    <item name="config_screenBrightnessSettingMinimumFloat" format="float" type="dimen">0.55</item>
+    <item name="config_screenBrightnessSettingDefaultFloat" format="float" type="dimen">1.0</item>
+    <item name="config_screenBrightnessSettingMaximumFloat" format="float" type="dimen">1.0</item>
+    <!-- Keep on-screen navigation enabled alongside the capacitive/Home keys. -->
+    <bool name="config_showNavigationBar">true</bool>
+</resources>

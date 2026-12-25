@@ -1,0 +1,24 @@
+# Samsung Galaxy Grand Prime VE 3G (SM-G531H, grandprimeve3g) init overrides.
+# Runs alongside /vendor/etc/init/hw/init.gtelwifi.rc (inherited from gtelwifi).
+
+on early-boot
+    # Ensure KTD3102 gpio-backlight (GPIO 234) is writable by SurfaceFlinger/composer
+    # and stays ON through boot. gpio-backlight only supports 0 (off) and 1 (on).
+    chown system graphics /sys/class/backlight/backlight/brightness
+    chmod 0664 /sys/class/backlight/backlight/brightness
+    chown system graphics /sys/class/backlight/backlight/bl_power
+    chmod 0664 /sys/class/backlight/backlight/bl_power
+    write /sys/class/backlight/backlight/brightness 1
+    write /sys/class/backlight/backlight/bl_power 0
+
+on post-fs-data
+    # Prevent gtelwifi-bootlog.sh from filling the 22 MiB HIDDEN (/metadata)
+    # partition over long uptimes, which can corrupt /metadata/aconfig.
+    exec_background u:r:su:s0 root root -- /system/bin/sh -c "if [ -d /metadata/gtelwifi ]; then rm -f /metadata/gtelwifi/*.log.1 /metadata/gtelwifi/*.log.2; fi"
+
+on boot
+    # Enable 512 MiB zram swap (lzo-rle) for 942 MiB usable RAM
+    write /proc/sys/vm/swappiness 100
+    write /sys/block/zram0/comp_algorithm lzo-rle
+    write /sys/block/zram0/disksize 536870912
+    exec u:r:su:s0 root root -- /system/bin/sh -c "/system/bin/mkswap /dev/block/zram0 && /system/bin/swapon /dev/block/zram0"

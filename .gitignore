@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.dtb
+*.img
+*.zip
+proprietary/brcm/*
+!proprietary/README.md

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Samsung Galaxy Grand Prime VE 3G (SM-G531H, grandprimeve3g):
+     Micro-USB port is centered at the bottom edge in portrait orientation
+     (overrides gtelwifi's top-edge position).
+-->
+<resources>
+    <item name="physical_charger_port_location_normalized_x" type="dimen" format="float">0.5</item>
+    <item name="physical_charger_port_location_normalized_y" type="dimen" format="float">1.0</item>
+</resources>
